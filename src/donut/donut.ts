@@ -51,9 +51,18 @@ const LOOP = (Math.PI * 2) / STEP;
 const SLOWEST = 3;
 const FASTEST = 16;
 
-/** How quickly a let-go drag dies away (per second), and how far an arrow key turns it (radians). */
+/** How quickly a let-go drag dies away, per second. */
 const DRAG_DECAY = 1.8;
+/**
+ * Arrow keys push it: the speed one held down brings it to (radians a second), the speed it has at
+ * once, so that a tap is felt, and how quickly it gets there and stops again, per second.
+ */
+const KEY_SPEED = 1.6;
+const KEY_KICK = 0.5;
+const KEY_EASE = 6;
+/** With less motion asked for there is no gliding: a key turns it this far at a time, in radians. */
 const KEY_TURN = 0.2;
+const KEYS: Record<string, [x: number, y: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const VS = `#version 300 es
 precision highp float;
@@ -217,6 +226,9 @@ export function createDonut(stage: HTMLElement, onShape: (shape: Shape) => void)
   /** How it has been turned by hand, and how it is still turning (radians a second, right and down). */
   let turned: Mat3 = IDENTITY;
   let glide = { x: 0, y: 0 };
+  /** How quickly that dies away, and the arrow keys held down. */
+  let decay = DRAG_DECAY;
+  const keys = new Set<string>();
 
   const setup = () => {
     dots = compile(gl, VS, FS);
@@ -272,8 +284,12 @@ export function createDonut(stage: HTMLElement, onShape: (shape: Shape) => void)
     lanes = (lanes + dt) % LOOP;
     if (!held) {
       push(glide.x * dt, glide.y * dt);
-      const keep = Math.exp(-DRAG_DECAY * dt);
-      glide = { x: glide.x * keep, y: glide.y * keep };
+      // Eased to the keys' speed while any are held (as fast slantwise as straight), or to a stop.
+      let [x, y] = [0, 0];
+      for (const key of keys) [x, y] = [x + KEYS[key][0], y + KEYS[key][1]];
+      const speed = KEY_SPEED / Math.max(1, Math.hypot(x, y));
+      const keep = Math.exp(-decay * dt);
+      glide = { x: x * speed + (glide.x - x * speed) * keep, y: y * speed + (glide.y - y * speed) * keep };
     }
     draw();
     frame = requestAnimationFrame(tick);
@@ -304,6 +320,7 @@ export function createDonut(stage: HTMLElement, onShape: (shape: Shape) => void)
     if (held || e.button !== 0) return;
     held = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp };
     glide = { x: 0, y: 0 };
+    decay = DRAG_DECAY;
     canvas.setPointerCapture(e.pointerId);
   };
   const onMove = (e: PointerEvent) => {
@@ -326,13 +343,24 @@ export function createDonut(stage: HTMLElement, onShape: (shape: Shape) => void)
     if (e.timeStamp - held.at > 80 || still.matches) glide = { x: 0, y: 0 };
     held = null;
   };
+  // The keys turn it while it has the focus, or nothing has.
   const onKey = (e: KeyboardEvent) => {
-    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    if (!way) return;
+    const way = KEYS[e.key];
+    const elsewhere = e.target !== stage && e.target !== document.body;
+    if (!way || elsewhere || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    push(way[0] * KEY_TURN, way[1] * KEY_TURN);
-    if (still.matches) draw();
+    if (still.matches) {
+      push(way[0] * KEY_TURN, way[1] * KEY_TURN);
+      draw();
+    } else if (!keys.has(e.key)) {
+      keys.add(e.key);
+      decay = KEY_EASE;
+      glide = { x: glide.x + way[0] * KEY_KICK, y: glide.y + way[1] * KEY_KICK };
+    }
   };
+  const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key);
+  // A key let go of in another window is never heard of here.
+  const onBlur = () => keys.clear();
 
   // Phones short of memory take GPU contexts back; when it returns, carry on from where it was.
   const onLost = (e: Event) => {
@@ -357,7 +385,9 @@ export function createDonut(stage: HTMLElement, onShape: (shape: Shape) => void)
   canvas.addEventListener('pointermove', onMove, { signal });
   canvas.addEventListener('pointerup', onUp, { signal });
   canvas.addEventListener('pointercancel', onUp, { signal });
-  stage.addEventListener('keydown', onKey, { signal });
+  window.addEventListener('keydown', onKey, { signal });
+  window.addEventListener('keyup', onKeyUp, { signal });
+  window.addEventListener('blur', onBlur, { signal });
   canvas.addEventListener('webglcontextlost', onLost, { signal });
   canvas.addEventListener('webglcontextrestored', onRestored, { signal });
 

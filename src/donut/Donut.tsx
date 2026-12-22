@@ -43,6 +43,8 @@ export default function Donut() {
               aria-label={label}
               checked={shape === value}
               onChange={() => showRef.current(value)}
+              // Clicked (not changed by keyboard, which has no click count): the arrow keys go back to turning it.
+              onClick={(e) => e.detail > 0 && stageRef.current?.focus({ preventScroll: true })}
             />
             <span className={`donut-mark is-${value}`} aria-hidden="true" />
           </label>
