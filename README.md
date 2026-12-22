@@ -51,10 +51,11 @@ copy-in component at `/r/pixel-morph.tsx`, `.json` and `.md`. The old
 
 [`/donut`](https://dots.wseem.com/donut) opens on the dotted globe from
 [wseem.com](https://wseem.com), in black, which comes apart into a donut. The donut is
-dotted all over, every dot the same size, one row of dots to a lane, and the lanes race round it at their own
-speeds. Drag it (or use the arrow keys) to turn it any way round; let go and it glides to
-a stop. With reduced motion asked for, it is a donut from the start and only moves when
-dragged. It is all in `src/donut/`.
+dotted all through, as the globe is, so it can be seen through; every dot is the same
+size, and they race round it in lanes at their own speeds. Drag it (or use the arrow
+keys) to turn it any way round; let go and it glides to a stop. With reduced motion
+asked for, it is a donut from the start and only moves when dragged. It is all in
+`src/donut/`.
 
 The text editor and the morph editor share class names (`.chip`, `.row`,
 `.variant`, ...) with different styles, so each stylesheet is scoped to its own
