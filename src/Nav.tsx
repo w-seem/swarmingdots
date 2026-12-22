@@ -9,6 +9,7 @@ const PAGES = [
   ['/text', 'text'],
   ['/morph', 'morph'],
   ['/flags', 'flags'],
+  ['/shapes', 'shapes'],
 ] as const;
 
 /**
