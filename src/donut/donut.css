@@ -5,7 +5,7 @@
 }
 
 .donut-stage {
-  width: min(80vmin, 700px);
+  width: min(48vmin, 420px);
   aspect-ratio: 1;
   border-radius: 50%;
   outline: none;
