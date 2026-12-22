@@ -20,9 +20,9 @@ const TILT = 0.35;
 /** How far round it starts: at 0 its dots line up into the spiral they were laid out on. */
 const HEAD_START = 1;
 const globeAt = (age: number) => rotation(AXIS, -HEAD_START - SPIN * age);
-/** As many dots as wseem.com's intro has, sized to cover the globe's disc about once over, as its footer's do. */
+/** As many dots as wseem.com's intro has, each half as wide as its footer's: between them they would cover about a quarter of the globe's disc. */
 const DOTS = 20_300;
-const COVER = 1.07;
+const COVER = 1.07 / 4;
 /** A dot is a square with its corners rounded to this share of a side (Geist Pixel Circle's dot). */
 const ROUND = 0.42;
 
