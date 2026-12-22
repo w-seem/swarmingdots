@@ -5,10 +5,10 @@ import { IDENTITY, multiply, rotation, tidy, turn, unturn, type Mat3, type Vec3 
  * into a donut and stays one.
  *
  * The globe: dots filling a ball, each showing the globe's face in front of it, a face cut into five
- * bands by blank gaps along waves. The donut: the same dots, two to a place, in lanes that run round
- * the ring, one row of dots to a lane. Every lane goes at its own speed, and carries a few runs of
- * dots that swell towards their front, so the lanes can be seen racing one another. A donut's worth
- * of depth is drawn first, unseen, so its far side is hidden by its near one.
+ * bands by blank gaps along waves. The donut: the same dots, evenly over all of it, in lanes that run
+ * round the ring, one row of dots to a lane, every lane at its own speed. A donut's worth of depth is
+ * drawn first, unseen, so its far side is hidden by its near one. Every dot is the same size, always:
+ * on the globe, on its way and on the donut, near or far.
  *
  * Dragging turns the whole thing any way round; let go, it glides to a stop. One instanced WebGL2
  * draw: every dot's place is a function of the time and two rotations.
@@ -20,9 +20,9 @@ const TILT = 0.35;
 /** How far round it starts: at 0 its dots line up into the spiral they were laid out on. */
 const HEAD_START = 1;
 const globeAt = (age: number) => rotation(AXIS, -HEAD_START - SPIN * age);
-/** As many dots as wseem.com's intro has, and the share of the globe's disc they cover between them. */
+/** As many dots as wseem.com's intro has, sized to cover the globe's disc about once over, as its footer's do. */
 const DOTS = 20_300;
-const COVER = 0.6;
+const COVER = 1.07;
 /** A dot is a square with its corners rounded to this share of a side (Geist Pixel Circle's dot). */
 const ROUND = 0.42;
 
@@ -48,8 +48,8 @@ const EYE = 5;
  */
 const STEP = 0.05;
 const LOOP = (Math.PI * 2) / STEP;
-const SLOWEST = 3;
-const FASTEST = 13;
+const SLOWEST = 2;
+const FASTEST = 10;
 
 /** How quickly a let-go drag dies away (per second), and how far an arrow key turns it (radians). */
 const DRAG_DECAY = 1.8;
@@ -71,12 +71,12 @@ precision highp float;
 layout(location=0) in vec2 a_corner; // of the dot's square, -1 to 1
 layout(location=1) in vec3 a_ball;   // its place in the globe, of radius 1
 layout(location=2) in vec2 a_place;  // on the donut: round the ring at the start, and round the tube
-layout(location=3) in vec3 a_lane;   // its lane's speed in steps, runs of dots, and where they start
+layout(location=3) in float a_speed; // its lane's, in steps
 layout(location=4) in float a_delay; // how late it leaves, 0 to 1
 uniform mat3 u_globe, u_donut;
-uniform float u_time, u_morph, u_half, u_globeDot, u_donutDot; // sizes in canvas pixels
+uniform float u_time, u_morph, u_half, u_dot; // the last two in canvas pixels
 out vec2 v_pos;
-out float v_dot;
+out float v_alpha;
 ${VIEW}
 // A blank gap where one of the globe's bands meets the next; body is a point on its surface.
 bool inGap(vec3 body) {
@@ -91,25 +91,23 @@ void main() {
 
   vec3 ball = u_globe * a_ball;
   vec3 front = vec3(ball.xy, sqrt(max(0.0, 1.0 - dot(ball.xy, ball.xy))));
-  float globeDot = inGap(front * u_globe) ? 0.0 : u_globeDot;
+  float onGlobe = inGap(front * u_globe) ? 0.0 : 1.0;
 
-  float around = a_place.x + a_lane.x * ${STEP} * u_time;
+  float around = a_place.x + a_speed * ${STEP} * u_time;
   vec3 ring = u_donut * onTube(around, a_place.y, ${TUBE});
   vec3 normal = u_donut * vec3(cos(a_place.y) * vec2(cos(around), sin(around)), sin(a_place.y));
-  // Bigger towards the front of its run, and away from a light up and to the left.
-  float run = fract(a_lane.y * a_place.x / ${(Math.PI * 2).toFixed(7)} + a_lane.z);
-  float shade = 0.5 - 0.5 * dot(normal, normalize(vec3(-0.5, -0.65, 0.6)));
-  float donutDot = u_donutDot * (0.35 + 0.46 * run * run * run + 0.3 * shade) * smoothstep(-0.15, 0.3, normal.z);
-  // On its way, every dot shows; the far side goes only once there is a near one to hide it.
-  donutDot = mix(u_globeDot, donutDot, smoothstep(0.55, 1.0, k));
+  // Hidden once it is round the far side of the tube, as the eye sees it; but on its way every dot
+  // shows, until there is a near side to hide it.
+  float facing = dot(normal, normalize(vec3(0.0, 0.0, ${EYE.toFixed(1)}) - ring));
+  float onDonut = mix(1.0, smoothstep(-0.02, 0.05, facing), smoothstep(0.55, 1.0, k));
 
-  v_dot = mix(globeDot, donutDot, smoothstep(0.0, 0.45, k));
-  if (v_dot <= 0.0) {
+  v_alpha = mix(onGlobe, onDonut, smoothstep(0.0, 0.45, k));
+  if (v_alpha <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off the canvas
     return;
   }
   // A pixel of room round the dot for its soft edge.
-  v_pos = a_corner * (v_dot * 0.5 + 1.0);
+  v_pos = a_corner * (u_dot * 0.5 + 1.0);
   gl_Position = view(mix(ball * ${GLOBE}, ring, e), e);
   gl_Position.xy += vec2(v_pos.x, -v_pos.y) / u_half;
 }`;
@@ -117,14 +115,14 @@ void main() {
 const FS = `#version 300 es
 precision highp float;
 in vec2 v_pos;
-in float v_dot;
+in float v_alpha;
+uniform float u_dot;
 out vec4 o;
 void main() {
-  float r = ${ROUND} * v_dot;
-  vec2 q = abs(v_pos) - (v_dot * 0.5 - r);
+  float r = ${ROUND} * u_dot;
+  vec2 q = abs(v_pos) - (u_dot * 0.5 - r);
   float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-  // Smaller than a pixel, a dot is fainter instead.
-  o = vec4(0.0, 0.0, 0.0, clamp(0.5 - edge, 0.0, 1.0) * min(1.0, v_dot));
+  o = vec4(0.0, 0.0, 0.0, clamp(0.5 - edge, 0.0, 1.0) * v_alpha);
 }`;
 
 /** The unseen donut that hides the far side: a grid wrapped round the tube, only its depth drawn. */
@@ -153,14 +151,15 @@ void main() { o = vec4(0.0); }`;
 const SEAT = multiply(rotation([0, 0, 1], ROLL), rotation([1, 0, 0], LEAN));
 const AXIS: Vec3 = [Math.sin(TILT), Math.cos(TILT), 0];
 
-const FLOATS = 9;
+const FLOATS = 7;
 
-/** Every dot: its place in the globe, its place on the donut, its lane, and when it leaves. */
-function plan(): { data: Float32Array; gap: number } {
-  // The donut's places: lanes round the tube, each with as many dots as fit it at one even gap.
-  const gap = Math.sqrt((4 * Math.PI * Math.PI * RING * TUBE) / (DOTS / 2));
+/** Every dot: its place in the globe, its place on the donut, its lane's speed, and when it leaves. */
+function plan(): Float32Array {
+  // The donut's places: lanes round the tube, each with as many dots as fit it at one even gap
+  // (a hundredth fewer than there are dots, so that rounding never leaves a place empty).
+  const gap = Math.sqrt((4 * Math.PI * Math.PI * RING * TUBE) / (DOTS * 0.99));
   const lanes = Math.round((Math.PI * 2 * TUBE) / gap);
-  const places: { around: number; across: number; lane: Vec3 }[] = [];
+  const places: { around: number; across: number; speed: number }[] = [];
   let speed = 0;
   for (let l = 0; l < lanes; l++) {
     const across = (l / lanes) * Math.PI * 2;
@@ -169,9 +168,8 @@ function plan(): { data: Float32Array; gap: number } {
     let next = speed;
     while (Math.abs(next - speed) < 3) next = SLOWEST + Math.floor(Math.random() * (FASTEST - SLOWEST + 1));
     speed = next;
-    const lane: Vec3 = [speed, 2 + Math.floor(Math.random() * 4), Math.random()];
     const start = Math.random();
-    for (let i = 0; i < n; i++) places.push({ around: ((i + start) / n) * Math.PI * 2, across, lane });
+    for (let i = 0; i < n; i++) places.push({ around: ((i + start) / n) * Math.PI * 2, across, speed });
   }
 
   // The globe's: a sunflower spiral over the disc, each at a random depth in the ball.
@@ -205,9 +203,9 @@ function plan(): { data: Float32Array; gap: number } {
   const data = new Float32Array(DOTS * FLOATS);
   from.forEach((b, rank) => {
     const place = places[to[Math.floor((rank * places.length) / DOTS)]];
-    data.set([...balls[b].at, place.around, place.across, ...place.lane, Math.random()], rank * FLOATS);
+    data.set([...balls[b].at, place.around, place.across, place.speed, Math.random()], rank * FLOATS);
   });
-  return { data, gap };
+  return data;
 }
 
 function compile(gl: WebGL2RenderingContext, vs: string, fs: string) {
@@ -233,7 +231,7 @@ export function createDonut(stage: HTMLElement): () => void {
   stage.append(canvas);
 
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const { data, gap } = plan();
+  const data = plan();
   let dots: ReturnType<typeof compile>;
   let hide: ReturnType<typeof compile>;
   let frame = 0;
@@ -255,7 +253,7 @@ export function createDonut(stage: HTMLElement): () => void {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     let offset = 0;
-    [3, 2, 3, 1].forEach((size, i) => {
+    [3, 2, 1, 1].forEach((size, i) => {
       gl.enableVertexAttribArray(i + 1);
       gl.vertexAttribPointer(i + 1, size, gl.FLOAT, false, FLOATS * 4, offset * 4);
       gl.vertexAttribDivisor(i + 1, 1);
@@ -291,8 +289,7 @@ export function createDonut(stage: HTMLElement): () => void {
     gl.uniform1f(dots.at('u_time'), lanes);
     gl.uniform1f(dots.at('u_morph'), morph);
     gl.uniform1f(dots.at('u_half'), half);
-    gl.uniform1f(dots.at('u_globeDot'), half * GLOBE * Math.sqrt((COVER * Math.PI) / DOTS));
-    gl.uniform1f(dots.at('u_donutDot'), half * gap);
+    gl.uniform1f(dots.at('u_dot'), half * GLOBE * Math.sqrt((COVER * Math.PI) / DOTS));
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, DOTS);
   };
 
