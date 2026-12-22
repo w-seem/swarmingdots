@@ -53,9 +53,11 @@ copy-in component at `/r/pixel-morph.tsx`, `.json` and `.md`. The old
 [wseem.com](https://wseem.com), in black, which comes apart into a donut. The donut is
 dotted all through, as the globe is, so it can be seen through; every dot is the same
 size, and they race round it in lanes at their own speeds. Drag it (or use the arrow
-keys) to turn it any way round; let go and it glides to a stop. With reduced motion
-asked for, it is a donut from the start and only moves when dragged. It is all in
-`src/donut/`.
+keys) to turn it any way round; let go and it glides to a stop. The switch under it
+changes it back to the globe and on to the donut again: its icons are wseem.com's globe
+mark and its twin, a donut cut by the same kind of gaps (`npm run donut-mark` draws it),
+which is also this site's favicon. With reduced motion asked for, it is a donut from the
+start and only moves when dragged or switched. It is all in `src/donut/`.
 
 The text editor and the morph editor share class names (`.chip`, `.row`,
 `.variant`, ...) with different styles, so each stylesheet is scoped to its own

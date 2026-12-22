@@ -1,14 +1,27 @@
-import { useEffect, useRef } from 'react';
-import { createDonut } from './donut.ts';
+import { useEffect, useRef, useState } from 'react';
+import { createDonut, type Shape } from './donut.ts';
 import './donut.css';
 
-/** /donut: the dotted globe from wseem.com, in black, becoming a donut to drag round. */
+const SHAPES = [
+  ['globe', 'Globe'],
+  ['donut', 'Donut'],
+] as const;
+
+/**
+ * /donut: the dotted globe from wseem.com, in black, becoming a donut to drag round, and a switch
+ * between the two under it: wseem.com's globe mark, and its twin.
+ */
 export default function Donut() {
   const stageRef = useRef<HTMLDivElement>(null);
+  const showRef = useRef<(shape: Shape) => void>(() => {});
+  const [shape, setShape] = useState<Shape>('globe');
 
   useEffect(() => {
     const stage = stageRef.current;
-    if (stage) return createDonut(stage);
+    if (!stage) return;
+    const { show, remove } = createDonut(stage, setShape);
+    showRef.current = show;
+    return remove;
   }, []);
 
   return (
@@ -17,9 +30,24 @@ export default function Donut() {
         ref={stageRef}
         className="donut-stage"
         role="img"
-        aria-label="A donut of black dots racing round it in lanes. Drag it, or use the arrow keys, to turn it."
+        aria-label={`A ${shape} of black dots, turning. Drag it, or use the arrow keys, to turn it yourself.`}
         tabIndex={0}
       />
+      <fieldset className="donut-switch" data-shape={shape}>
+        <legend className="donut-legend">Shape</legend>
+        {SHAPES.map(([value, label]) => (
+          <label key={value} title={label}>
+            <input
+              type="radio"
+              name="shape"
+              aria-label={label}
+              checked={shape === value}
+              onChange={() => showRef.current(value)}
+            />
+            <span className={`donut-mark is-${value}`} aria-hidden="true" />
+          </label>
+        ))}
+      </fieldset>
     </div>
   );
 }

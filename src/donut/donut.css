@@ -1,7 +1,10 @@
 .donut {
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
   min-height: 100%;
+  padding: calc(var(--nav-top) + var(--nav-h) + 12px) 16px 16px;
 }
 
 .donut-stage {
@@ -23,4 +26,99 @@
 
 .donut-stage canvas:active {
   cursor: grabbing;
+}
+
+/* ── The switch: styled as the navbar is, its black highlight gliding to the shape on show ── */
+.donut-switch {
+  position: relative;
+  display: flex;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid #d4d4d4;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.donut-switch::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 48px;
+  height: 40px;
+  border-radius: 8px;
+  background: #111;
+  transition: transform 320ms var(--ease-out);
+}
+
+.donut-switch[data-shape='donut']::before {
+  transform: translateX(48px);
+}
+
+.donut-switch label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 40px;
+  border-radius: 8px;
+  color: #666;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 180ms var(--ease-out);
+}
+
+.donut-switch label:has(:checked) {
+  color: #fff;
+}
+
+.donut-switch label:has(:focus-visible) {
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .donut-switch label:not(:has(:checked)):hover {
+    color: #111;
+  }
+}
+
+/* The radio itself covers its half, unseen: the mark is what shows. */
+.donut-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.donut-mark {
+  width: 24px;
+  height: 24px;
+  background: currentColor;
+  mask: var(--mark) center / contain no-repeat;
+}
+
+.donut-mark.is-globe {
+  --mark: url('./globe-mark.svg');
+}
+
+.donut-mark.is-donut {
+  --mark: url('./donut-mark.svg');
+}
+
+.donut-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .donut-switch::before,
+  .donut-switch label {
+    transition: none;
+  }
 }

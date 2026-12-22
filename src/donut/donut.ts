@@ -2,7 +2,7 @@ import { IDENTITY, multiply, rotation, tidy, turn, unturn, type Mat3, type Vec3 
 
 /**
  * The dotted globe from wseem.com (its DotText.tsx and OrbitStage.tsx), in black, which comes apart
- * into a donut and stays one.
+ * into a donut, and back again when asked (the switch under it, Donut.tsx).
  *
  * The globe: dots filling a ball, each showing the globe's face in front of it, a face cut into five
  * bands by blank gaps along waves. The donut: the same dots all through its inside, as they are in the
@@ -26,7 +26,7 @@ const COVER = 1.07 / 4;
 /** A dot is a square with its corners rounded to this share of a side (Geist Pixel Circle's dot). */
 const ROUND = 0.42;
 
-/** Seconds the globe is a globe, seconds it takes to become the donut, and the share of that by which the last dot leaves after the first. */
+/** Seconds the globe is a globe at first, seconds one takes to become the other, and the share of that by which the last dot leaves after the first. */
 const HOLD = 1.3;
 const MORPH = 1.9;
 const STAGGER = 0.4;
@@ -190,11 +190,16 @@ function compile(gl: WebGL2RenderingContext, vs: string, fs: string) {
   return { program, at: (name: string) => gl.getUniformLocation(program, name) };
 }
 
-/** Puts the globe that becomes a donut in `stage`, filling it. Returns what takes it away again. */
-export function createDonut(stage: HTMLElement): () => void {
+export type Shape = 'globe' | 'donut';
+
+/**
+ * Puts the globe that becomes a donut in `stage`, filling it. `onShape` hears which it is, or is on
+ * its way to being, each time that changes. Returns what changes it and what takes it away again.
+ */
+export function createDonut(stage: HTMLElement, onShape: (shape: Shape) => void) {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', { antialias: false });
-  if (!gl) return () => {};
+  if (!gl) return { show: onShape, remove: () => {} };
   stage.append(canvas);
 
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -202,7 +207,11 @@ export function createDonut(stage: HTMLElement): () => void {
   let dots: ReturnType<typeof compile>;
   let frame = 0;
   let last = 0;
-  /** Seconds since it began, for the change; and the lanes' clock, which starts again every LOOP. */
+  /** Which it is to be, how far it is from globe (0) to donut (1), and the seconds left until it first changes by itself. */
+  let shape: Shape = still.matches ? 'donut' : 'globe';
+  let morph = still.matches ? 1 : 0;
+  let hold = HOLD;
+  /** The globe's clock, which starts again every full turn; and the lanes', every LOOP. */
   let age = 0;
   let lanes = 0;
   /** How it has been turned by hand, and how it is still turning (radians a second, right and down). */
@@ -229,7 +238,6 @@ export function createDonut(stage: HTMLElement): () => void {
   };
 
   const draw = () => {
-    const morph = still.matches ? 1 : Math.min(1, Math.max(0, (age - HOLD) / MORPH));
     const donut = multiply(turned, SEAT);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const half = canvas.width / 2;
@@ -258,7 +266,9 @@ export function createDonut(stage: HTMLElement): () => void {
   const tick = (now: number) => {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
     last = now;
-    age = Math.min(age + dt, HOLD + MORPH);
+    age = (age + dt) % ((Math.PI * 2) / SPIN);
+    if (hold > 0 && (hold -= dt) <= 0) show('donut');
+    morph = shape === 'donut' ? Math.min(1, morph + dt / MORPH) : Math.max(0, morph - dt / MORPH);
     lanes = (lanes + dt) % LOOP;
     if (!held) {
       push(glide.x * dt, glide.y * dt);
@@ -269,12 +279,23 @@ export function createDonut(stage: HTMLElement): () => void {
     frame = requestAnimationFrame(tick);
   };
 
-  /** Going, or, with less motion asked for, a donut that only moves when it is dragged. */
+  /** Changes it, from wherever it has got to; with less motion asked for, at once. */
+  const show = (to: Shape) => {
+    hold = 0;
+    shape = to;
+    onShape(to);
+    if (still.matches) {
+      morph = to === 'donut' ? 1 : 0;
+      draw();
+    }
+  };
+
+  /** Going, or, with less motion asked for, still until it is dragged. */
   const run = () => {
     cancelAnimationFrame(frame);
     last = 0;
     glide = { x: 0, y: 0 };
-    if (still.matches) draw();
+    if (still.matches) show(hold > 0 ? 'donut' : shape);
     else frame = requestAnimationFrame(tick);
   };
 
@@ -340,11 +361,14 @@ export function createDonut(stage: HTMLElement): () => void {
   canvas.addEventListener('webglcontextlost', onLost, { signal });
   canvas.addEventListener('webglcontextrestored', onRestored, { signal });
 
-  return () => {
-    cancelAnimationFrame(frame);
-    sized.disconnect();
-    listening.abort();
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    canvas.remove();
+  return {
+    show,
+    remove: () => {
+      cancelAnimationFrame(frame);
+      sized.disconnect();
+      listening.abort();
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      canvas.remove();
+    },
   };
 }
