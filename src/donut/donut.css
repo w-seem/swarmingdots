@@ -7,12 +7,8 @@
 .donut-stage {
   width: min(48vmin, 420px);
   aspect-ratio: 1;
-  border-radius: 50%;
+  /* The arrow keys turn it, but no ring is drawn round it when they do. */
   outline: none;
-}
-
-.donut-stage:focus-visible {
-  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.2);
 }
 
 .donut-stage canvas {
