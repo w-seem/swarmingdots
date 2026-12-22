@@ -3,14 +3,8 @@ import ColorPicker from './ColorPicker';
 import DotSwarmText from './DotSwarmText';
 import VariantPicker from './VariantPicker';
 import { fontFile, type Variant } from './variants';
+import { PIXEL_EM } from './words';
 import './intro.css';
-
-// Plain ASCII only: the font has no glyph for curly quotes or dashes, and they would be left out.
-const INTRO =
-  'Swarming Dots is a text component for React. Words arrive as a swarm of dots: ' +
-  'each one starts as a block, its dots cross into the letters of Geist Pixel, ' +
-  'and real, selectable text takes their place. Set the size, spacing, colours and ' +
-  'where the swarm starts in the editor, then copy the component into your own project, or hand a prompt to your AI assistant.';
 
 // Matches the phone breakpoint in intro.css.
 const PHONE = '(max-width: 760px)';
@@ -21,13 +15,18 @@ const subscribe = (onChange: () => void) => {
 };
 const isPhone = () => window.matchMedia(PHONE).matches;
 
+// Dots of 2px and 1.5px, so they land on whole pixels on most screens and the letters stay even.
+const TITLE_SIZE = 2 / PIXEL_EM;
+const TITLE_SIZE_PHONE = 1.5 / PIXEL_EM;
+
 /**
- * What Swarming Dots is and who made it. The intro swarms in each time the
- * page opens; the bar at the bottom changes its typeface (which swarms it
- * again) and its colours (which apply at once).
+ * What Swarming Dots is and who made it. Only the title swarms: every word is
+ * a canvas of its own, so a paragraph of them stalls a slow machine, and dots
+ * at reading size are too fine to read. The bar at the bottom changes the
+ * title's typeface (which swarms it again) and the page's colours (at once).
  */
 export default function Intro() {
-  const fontSize = useSyncExternalStore(subscribe, isPhone) ? 16 : 20;
+  const fontSize = useSyncExternalStore(subscribe, isPhone) ? TITLE_SIZE_PHONE : TITLE_SIZE;
   const [variant, setVariant] = useState<Variant>('circle');
   const [background, setBackground] = useState('#ffffff');
   const [color, setColor] = useState('#111111');
@@ -37,14 +36,21 @@ export default function Intro() {
       <div className="intro-body">
         <DotSwarmText
           as="h1"
-          text={INTRO}
+          text="Swarming Dots"
           fontSize={fontSize}
-          lineSpacing={8}
           anchor="top-left"
           variant={variant}
           color={color}
           fontUrl={`/fonts/${fontFile(variant)}`}
         />
+        <p className="intro-text">
+          A text component for React. Words arrive as a swarm of dots: each one starts as a block, its dots cross into
+          the letters of Geist Pixel, and real, selectable text takes their place.
+        </p>
+        <p className="intro-text">
+          Set the size, spacing, colours and where the swarm starts in the editor, then copy the component into your own
+          project, or hand a prompt to your AI assistant.
+        </p>
         <p className="intro-byline">
           by Waseem
           <a href="https://x.com/wseemye" target="_blank" rel="noreferrer">

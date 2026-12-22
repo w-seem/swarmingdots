@@ -1,20 +1,30 @@
-/* Full height, content centred vertically and pinned to the left. The bottom
-   padding keeps the text clear of the bar. Colours come from the bar's dials. */
+/* Full height, content centred vertically and pinned to the left, the bar under
+   it. On a short or zoomed-in screen the page scrolls and the bar never covers
+   the text. Colours come from the bar's dials. */
 .intro {
-  position: relative;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 32px;
   min-height: 100%;
-  padding: 72px 48px 128px;
+  padding: 72px 48px 24px;
   transition: background-color 200ms var(--ease-out);
 }
 
 .intro-body {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
-  max-width: 560px;
+  max-width: 35rem;
+  margin: auto 0;
+}
+
+/* Plain text in rem, so it follows the reader's own text size. */
+.intro-text {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  text-wrap: pretty;
 }
 
 /* Quieter than the text above it, in the same colour. */
@@ -24,13 +34,13 @@
   align-items: baseline;
   gap: 4px 14px;
   margin: 0;
-  font-family: 'Geist Pixel Circle', ui-monospace, monospace;
-  font-size: 15px;
-  line-height: 1.4;
-  opacity: 0.6;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  opacity: 0.75;
 }
 
 .intro-byline a {
+  padding: 4px 0;
   color: inherit;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
@@ -49,13 +59,12 @@
   }
 }
 
-/* ── The bar: typeface and colours, floating at the bottom ──
+/* ── The bar: typeface and colours, at the bottom ──
    Its own white surface, so it reads the same on any colours picked. */
 .intro-bar {
-  position: fixed;
+  position: relative;
   z-index: 10;
-  left: 50%;
-  bottom: 24px;
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -65,7 +74,6 @@
   background: #fff;
   color: #111;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.08);
-  transform: translateX(-50%);
   font-size: 13px;
 }
 
@@ -95,6 +103,23 @@
   position: relative;
   display: flex;
   gap: 14px;
+}
+
+/* The whole dial opens its picker, label and all: an easier target than the swatch alone. */
+.intro-dials .picker-field {
+  position: relative;
+  min-height: 44px;
+}
+
+.intro-dials .picker-swatch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* No press-down scale: a transformed swatch would pull that target in under the finger. */
+.intro-dials .picker-swatch:active {
+  transform: none;
 }
 
 .intro-dials .picker-pop {
@@ -135,26 +160,16 @@
 
 @media (max-width: 760px) {
   .intro {
-    padding: 56px 16px 176px;
-  }
-
-  .intro-body {
-    max-width: 420px;
-  }
-
-  .intro-byline {
-    font-size: 14px;
+    gap: 24px;
+    padding: 64px 16px 16px;
   }
 
   /* Two rows: typeface above, the dials below. */
   .intro-bar {
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
+    align-self: stretch;
     flex-wrap: wrap;
     justify-content: center;
     padding: 6px;
-    transform: none;
   }
 
   .intro-bar .variants {
@@ -166,7 +181,7 @@
   }
 
   .intro-dials {
-    padding: 4px 8px 6px;
+    padding: 0 8px;
   }
 
   .intro-dials .picker-pop {
