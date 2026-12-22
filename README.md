@@ -17,7 +17,7 @@ npm run build
 ## Routes
 
 The site lives at [dots.wseem.com](https://dots.wseem.com), all in light mode. The
-same navbar floats at the top of every page: text, morph, flags, github, with one
+same navbar floats at the top of every page: text, morph, flags, shapes, github, with one
 highlight that glides to the current page (`src/Nav.tsx`, styles in `src/shell.css`).
 An "i" button in the top left of every page opens the intro (`/intro`). The two
 editors share one panel layout and one footer (`src/EditorActions.tsx`): Replay and
@@ -48,6 +48,23 @@ settings in the address (`/morph?text=hello&face=circle`), so Share copies a lin
 that opens it as it is; 1–5 switch faces. `scripts/registry-morph.ts` builds the
 copy-in component at `/r/pixel-morph.tsx`, `.json` and `.md`. The old
 `morphing-pixels.vercel.app` redirects to `/morph`.
+
+[`/shapes`](https://dots.wseem.com/shapes) is Dot Morphing, merged in from its own
+repository: 530 blue dots hold a shape for 0.6 s, then each travels in a straight line
+to its place in another, picked at random, over 1.2 s. The page is
+`src/shapes/ShapeMorph.tsx` and the dots, drawn by hand in Paper on a 630 × 360
+artboard, are `src/shapes/dots.ts`. With reduced motion the shapes change without
+travelling.
+
+| shape    | what it is                                                   |
+| -------- | ------------------------------------------------------------ |
+| `grid`   | a plain block of dots, the resting state                     |
+| `waseem` | the name                                                     |
+| `wtc`    | the World Trade Center, for New York                         |
+| `vk`     | Valluvar Kottam, for Chennai                                 |
+| `jet`    | a fighter jet, for [idlejet.com](https://idlejet.com)        |
+| `ikhtc`  | for [iknowhowtocode.com](https://iknowhowtocode.com)         |
+| `bonsai` | a bonsai tree                                                |
 
 The text editor and the morph editor share class names (`.chip`, `.row`,
 `.variant`, ...) with different styles, so each stylesheet is scoped to its own

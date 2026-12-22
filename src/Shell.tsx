@@ -6,6 +6,7 @@ import './shell.css';
 const TITLES: Record<string, string> = {
   '/text': 'dots',
   '/morph': 'morph · dots',
+  '/shapes': 'shapes · dots',
   '/intro': 'about · dots',
 };
 
