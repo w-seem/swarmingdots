@@ -4,13 +4,27 @@
   min-height: 100%;
 }
 
-.donut-globe {
-  width: min(64vmin, 560px);
+.donut-stage {
+  width: min(80vmin, 700px);
   aspect-ratio: 1;
+  border-radius: 50%;
+  outline: none;
 }
 
-.donut-globe canvas {
+.donut-stage:focus-visible {
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.2);
+}
+
+.donut-stage canvas {
   display: block;
   width: 100%;
   height: 100%;
+  /* A drag turns the donut; it does not scroll the page. */
+  touch-action: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.donut-stage canvas:active {
+  cursor: grabbing;
 }

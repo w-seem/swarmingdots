@@ -49,10 +49,12 @@ that opens it as it is; 1–5 switch faces. `scripts/registry-morph.ts` builds t
 copy-in component at `/r/pixel-morph.tsx`, `.json` and `.md`. The old
 `morphing-pixels.vercel.app` redirects to `/morph`.
 
-[`/donut`](https://dots.wseem.com/donut) is the dotted globe from
-[wseem.com](https://wseem.com), in black and on its own, turning at the speed it
-turns at the foot of that page (0.9 radians a second). There is nothing to set; with
-reduced motion asked for, it holds still. It is all in `src/donut/`.
+[`/donut`](https://dots.wseem.com/donut) opens on the dotted globe from
+[wseem.com](https://wseem.com), in black, which comes apart into a donut. The donut is
+dotted all over, one row of dots to a lane, and the lanes race round it at their own
+speeds. Drag it (or use the arrow keys) to turn it any way round; let go and it glides to
+a stop. With reduced motion asked for, it is a donut from the start and only moves when
+dragged. It is all in `src/donut/`.
 
 The text editor and the morph editor share class names (`.chip`, `.row`,
 `.variant`, ...) with different styles, so each stylesheet is scoped to its own
