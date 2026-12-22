@@ -17,7 +17,7 @@ npm run build
 ## Routes
 
 The site lives at [dots.wseem.com](https://dots.wseem.com), all in light mode. The
-same navbar floats at the top of every page: text, morph, flags, github, with one
+same navbar floats at the top of every page: text, morph, flags, donut, github, with one
 highlight that glides to the current page (`src/Nav.tsx`, styles in `src/shell.css`).
 An "i" button in the top left of every page opens the intro (`/intro`). The two
 editors share one panel layout and one footer (`src/EditorActions.tsx`): Replay and
@@ -48,6 +48,11 @@ settings in the address (`/morph?text=hello&face=circle`), so Share copies a lin
 that opens it as it is; 1–5 switch faces. `scripts/registry-morph.ts` builds the
 copy-in component at `/r/pixel-morph.tsx`, `.json` and `.md`. The old
 `morphing-pixels.vercel.app` redirects to `/morph`.
+
+[`/donut`](https://dots.wseem.com/donut) is the dotted globe from
+[wseem.com](https://wseem.com), in black and on its own, turning at the speed it
+turns at the foot of that page (0.9 radians a second). There is nothing to set; with
+reduced motion asked for, it holds still. It is all in `src/donut/`.
 
 The text editor and the morph editor share class names (`.chip`, `.row`,
 `.variant`, ...) with different styles, so each stylesheet is scoped to its own

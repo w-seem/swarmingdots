@@ -64,7 +64,7 @@ body {
   }
 }
 
-/* ── The floating bar at the top: text, morph, flags, github ──
+/* ── The floating bar at the top: text, morph, flags, donut, github ──
    Styled like the editors' segmented pickers (Typeface, Pairing, Align): a white box with a grey
    border, and a black highlight with white text behind the current page that glides to the next. */
 :root {
