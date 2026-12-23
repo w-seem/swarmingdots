@@ -106,7 +106,7 @@ const ease = (t: number) => EASE[Math.round(t * (EASE.length - 1))];
 //       with
 //            flags
 //
-// Widths are in dots of Geist Pixel Circle (which is proportional): "fun" is 39 dots, "with" 55, a
+// Widths are in dots of Geist Pixel (which is proportional, and as wide in every face): "fun" is 39 dots, "with" 55, a
 // space 10, and the 2 dots of extra spacing after each letter are added on.
 const STAIR_SPACING = 2;
 const STAIRS: { word: string; indent: number }[] = (() => {

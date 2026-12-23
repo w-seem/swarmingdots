@@ -26,11 +26,14 @@ export type DotSwarmTextProps = {
   /** Dot and text colour. Defaults to the colour the component inherits. */
   color?: string;
   /**
-   * Which Geist Pixel typeface: round dots ('circle'), squares with a slight gap
-   * ('grid'), bars that join along a row ('line'), or solid pixels ('square').
-   * The dots are drawn in its shape and the text that replaces them is set in it. Default 'circle'.
+   * Which Geist Pixel typeface the dots land as: solid pixels ('square'), triangles
+   * ('triangle'), round dots ('circle'), squares with a slight gap ('grid') or bars
+   * that join along a row ('line'). The dots are round while they fly and turn into
+   * its pixel as they land. Change it and every pixel morphs where it is. Default 'square'.
    */
   variant?: Variant;
+  /** How long the pixels take to morph when `variant` changes, in ms; 0 switches at once. Default 800. */
+  morphMs?: number;
   /** Extra space after every letter, in dots. Default 0. */
   letterSpacing?: number;
   /** Gap between one line and the next, in dots. Default 6. */
@@ -95,7 +98,9 @@ function ensureFont(family: string, url: string) {
 /**
  * Text drawn in Geist Pixel that arrives as a swarm of dots: each word starts
  * as a block of its own dots, the dots cross to their places in the letters,
- * and the real, selectable text takes their place. The text is in the page
+ * turning into the typeface's pixels as they land, and the real, selectable text
+ * takes their place. Change `variant` and every pixel morphs into the new
+ * typeface's. The text is in the page
  * from the first render, so it can be read, selected, searched and clicked
  * (by people, screen readers and crawlers alike) whatever the dots are doing. Remount it (change
  * its `key`) to play it again.
@@ -104,7 +109,8 @@ export default function DotSwarmText({
   text,
   fontSize = 26,
   color,
-  variant = 'circle',
+  variant = 'square',
+  morphMs = 800,
   letterSpacing = 0,
   lineSpacing = 6,
   anchor = 'center',
@@ -284,6 +290,7 @@ export default function DotSwarmText({
                   lineSpacing={lineSpacing}
                   color={resolved ?? inherited}
                   variant={variant}
+                  morphMs={morphMs}
                   delay={layout.intro ? INTRO_MS + (schedule.word[li]?.[wi] ?? 0) : 0}
                   wave={wave}
                   pairing={pairing}

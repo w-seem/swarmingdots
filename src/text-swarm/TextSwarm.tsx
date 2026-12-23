@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import EditorActions from '../EditorActions';
 import useAutoHeight from '../useAutoHeight';
@@ -9,7 +9,7 @@ import DotSwarmText from './DotSwarmText';
 import { dotPx, DEFAULT_SETTINGS, type Settings } from './settings';
 import VariantPicker from './VariantPicker';
 import { PAIRINGS } from './trace';
-import { fontFile } from './variants';
+import { fontFile, VARIANTS } from './variants';
 import './text-swarm.css';
 
 const MIN_SIZE = 1;
@@ -20,6 +20,8 @@ const MAX_LINE_SPACING = 60;
 const MAX_CHARS = 300;
 const MIN_GAP = 20;
 const MAX_GAP = 500;
+const MIN_MORPH = 200;
+const MAX_MORPH = 3000;
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 2;
 // The controls, split in three for a phone; a wide screen shows them all.
@@ -35,6 +37,7 @@ function snippet(s: Settings): string {
   const props = [plain ? `text="${s.text}"` : `text={${JSON.stringify(s.text)}}`, `fontSize={${s.fontSize}}`];
   if (s.color !== DEFAULT_SETTINGS.color) props.push(`color="${s.color}"`);
   if (s.variant !== DEFAULT_SETTINGS.variant) props.push(`variant="${s.variant}"`);
+  if (s.morphMs !== DEFAULT_SETTINGS.morphMs) props.push(`morphMs={${s.morphMs}}`);
   if (s.letterSpacing !== DEFAULT_SETTINGS.letterSpacing) props.push(`letterSpacing={${s.letterSpacing}}`);
   if (s.lineSpacing !== DEFAULT_SETTINGS.lineSpacing) props.push(`lineSpacing={${s.lineSpacing}}`);
   if (s.anchor !== DEFAULT_SETTINGS.anchor) props.push(`anchor="${ANCHORS[s.anchor]}"`);
@@ -107,6 +110,18 @@ export default function TextSwarm() {
     setRun((r) => r + 1);
   };
 
+  // 1–5 pick a typeface from anywhere but a text field, as on /morph.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest('textarea, input:not([type="range"]), [contenteditable="true"]')) return;
+      const variant = VARIANTS[Number(e.key) - 1];
+      if (variant) setSettings((s) => ({ ...s, variant }));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   async function copyPrompt() {
     const ok = await copyText(prompt(settings));
     setCopiedPrompt(ok ? 'done' : 'failed');
@@ -126,6 +141,7 @@ export default function TextSwarm() {
           fontSize={settings.fontSize}
           color={settings.color}
           variant={settings.variant}
+          morphMs={settings.morphMs}
           letterSpacing={settings.letterSpacing}
           lineSpacing={settings.lineSpacing}
           anchor={ANCHORS[settings.anchor]}
@@ -174,7 +190,28 @@ export default function TextSwarm() {
             <span className="picker-label" id="variant-label">
               Typeface
             </span>
-            <VariantPicker value={settings.variant} onChange={(variant) => setMotion({ variant })} labelledBy="variant-label" />
+            {/* No replay: the text on screen morphs into it. */}
+            <VariantPicker value={settings.variant} onChange={(variant) => set({ variant })} labelledBy="variant-label" shortcuts />
+          </div>
+
+          <div className="sliders">
+            <div className="row">
+              <label htmlFor="morph">Morph time</label>
+              <input
+                id="morph"
+                type="range"
+                min={MIN_MORPH}
+                max={MAX_MORPH}
+                step={50}
+                value={settings.morphMs}
+                style={fill(settings.morphMs, MIN_MORPH, MAX_MORPH)}
+                onChange={(e) => set({ morphMs: Number(e.target.value) })}
+              />
+              <span className="row-value">
+                <output htmlFor="morph">{settings.morphMs}</output>
+                <span className="unit">ms</span>
+              </span>
+            </div>
           </div>
         </div>
 

@@ -5,8 +5,10 @@ import type { Variant } from './variants';
 export type Settings = {
   /** What to show. Newlines start a new line; words are split on whitespace. */
   text: string;
-  /** Which Geist Pixel typeface the dots take the shape of and the text is set in. */
+  /** Which Geist Pixel typeface the dots land as and the text is set in. Picking another morphs the text into it. */
   variant: Variant;
+  /** How long that morph takes, in ms. */
+  morphMs: number;
   /** Font size in px; a dot is 0.038 of it. */
   fontSize: number;
   /** Page background, `#rrggbb`. */
@@ -47,7 +49,8 @@ export const DEFAULT_TEXT = 'enter your text';
 
 export const DEFAULT_SETTINGS: Settings = {
   text: DEFAULT_TEXT,
-  variant: 'circle',
+  variant: 'square',
+  morphMs: 800,
   fontSize: 26,
   background: '#ffffff',
   color: '#000000',

@@ -24,7 +24,8 @@ editors share one panel layout and one footer (`src/EditorActions.tsx`): Replay 
 Reset, then Copy Prompt.
 
 The text swarm is at [`/text`](https://dots.wseem.com/text): type anything and
-watch its dots swarm into text. `/` goes there too, and the old
+watch its dots swarm into Geist Pixel Square, then pick another of the five faces
+and watch every pixel morph into it. `/` goes there too, and the old
 `swarmingdots.vercel.app` redirects every path to the same path on
 `dots.wseem.com`.
 
@@ -90,7 +91,8 @@ Then use it like this:
 | `text`          |            | the text; newlines start a new line                                 |
 | `fontSize`      | `26`       | px; one dot is 0.038 of it                                          |
 | `color`         | inherited  | dot and text colour                                                 |
-| `variant`       | `'circle'` | Geist Pixel face: `circle`, `grid`, `line` or `square` (see below)  |
+| `variant`       | `'square'` | Geist Pixel face: `square`, `triangle`, `circle`, `grid` or `line`; change it and every pixel morphs (see below) |
+| `morphMs`       | `800`      | how long that morph takes, in ms; `0` switches at once              |
 | `letterSpacing` | `0`        | extra space after each letter, in dots                              |
 | `lineSpacing`   | `6`        | gap between lines, in dots                                          |
 | `anchor`        | `'center'` | where each word fills in from; with `swarmBy`, which turn goes first |
@@ -108,18 +110,29 @@ plainly instead of swarming.
 
 ### Variants
 
-Each variant is one of the Geist Pixel faces. Its dots are read out of that
-face and drawn the way it draws a pixel (one lattice step is 38 font units), so
-the settled dots line up exactly with the text that replaces them:
+Each variant is one of the five Geist Pixel faces. They share one bitmap per
+character and differ only in how a pixel is drawn (one lattice step is 38 font
+units), so the settled dots line up exactly with the text that replaces them:
 
-| variant  | each dot                                               | settles into                 |
-| -------- | ------------------------------------------------------ | ---------------------------- |
-| `circle` | a round dot                                            | dotted letters               |
-| `grid`   | a 30/38 square centred in its cell, so a slight gap    | letters of separate squares  |
-| `line`   | a bar the full cell wide on the cell's lower half      | rows of joined bars          |
-| `square` | the whole cell                                         | solid letters, no dots       |
+| variant    | each dot lands as                                      | settles into                 |
+| ---------- | ------------------------------------------------------ | ---------------------------- |
+| `square`   | the whole cell                                         | solid letters                |
+| `triangle` | a triangle pointing up, its base the cell's width      | letters of small triangles   |
+| `circle`   | a round dot                                            | dotted letters               |
+| `grid`     | a 30/38 square centred in its cell, so a slight gap    | letters of separate squares  |
+| `line`     | a bar the full cell wide on the cell's lower half      | rows of joined bars          |
 
-Geist Pixel Triangle is left out: its pixels do not tile into readable letters.
+Dots are round in the brick and in the air, whatever the variant, and each turns
+into its face's pixel over the last part of its trip.
+
+**Changing the typeface morphs the text where it is**; it does not swarm again.
+The dots stand in for the text for a moment, every pixel goes from its shape in
+one face to its shape in the other, and the text in the new face takes their
+place once its font has loaded. The shapes and the spring that moves them are
+the ones `/morph` uses (`src/morph/variants.ts` and `spring.ts`), so a face
+picked mid-morph bends the motion instead of restarting it, and one picked while
+the dots are still flying is simply what they land as. In the editor, 1–5 pick a
+face. With reduced motion on, the typeface just switches.
 
 ### Pairing
 
@@ -142,10 +155,11 @@ How each dot in the brick is matched to a cell in the letters:
 While they move, a word's dots are drawn with WebGL: one instanced draw call
 per word on a single shared, hidden WebGL canvas (browsers allow only a few
 contexts per page), copied into the word's own canvas, so the layout and the
-real text are untouched. Round dots are antialiased in the shader, and with an
-opaque colour the GPU's multisampling decides edge coverage, so touching dots
-meet without seams, exactly as one Canvas 2D path draws them. Without WebGL 2,
-or if its context is lost, the same dots are drawn with Canvas 2D.
+real text are untouched. A dot is an outline of eight curved sides that can be
+anywhere between two shapes, cut into fewer triangles the smaller it is on
+screen, and multisampling smooths the edges, so touching dots meet without
+seams. Without WebGL 2, or if its context is lost, the same dots are drawn with
+Canvas 2D.
 
 Whatever the variant, the words are real text in the page from the first
 render, under the dots while they move and on their own once they settle, so

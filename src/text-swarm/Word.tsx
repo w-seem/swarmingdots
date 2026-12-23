@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { atRest, springStep } from '../morph/spring';
+import { SHAPES, shapeFor, type Shape } from '../morph/variants';
 import { ease } from './ease';
 import { glDots } from './gl';
-import { drawPixel, fontFamily, pixelBox, type Variant } from './variants';
+import { paintDots } from './paint2d';
+import { fontFamily, type Variant } from './variants';
 import { traceOrder, type Pairing } from './trace';
 import type { Wave } from './wave';
 import { BOX_ROWS, LINE_ASCENT, LINE_DESCENT, PIXEL_EM, type WordData } from './words';
@@ -22,8 +25,28 @@ const LETTER_WAVE_MS = 160;
 // Letter by letter, each dot flies for less, so one letter lands before the next is far along.
 const LETTER_FLIGHT_MS = 420;
 const TRACE_LETTER_MS = 200;
+// A dot is round in the brick and in the air, and turns into the typeface's own
+// pixel over the last part of its trip: from this far through it to the end.
+const FLYING: Variant = 'circle';
+const LANDS_AT = 0.55;
+// How many of the spring's time constants a morph takes to look finished.
+const MORPH_SETTLE = 7.5;
 
-type Phase = 'box' | 'swarm' | 'done';
+// 'morph' is the settled word changing typeface: the dots stand in for the text again while their shapes change.
+type Phase = 'box' | 'swarm' | 'morph' | 'done';
+
+// The typeface's pixel as it is drawn right now, each of its numbers on a spring
+// toward the pixel of the typeface asked for. A typeface picked in the middle of
+// a morph bends it instead of starting it over.
+type Face = { variant: Variant; now: Shape; velocity: Float32Array; to: Shape; last: number; settled: boolean };
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** How far a dot has turned from round into its typeface's pixel, `u` of the way through its trip. */
+function landing(u: number): number {
+  const t = Math.min(1, Math.max(0, (u - LANDS_AT) / (1 - LANDS_AT)));
+  return t * t * (3 - 2 * t);
+}
 
 // Whole columns only: 400–409 dots make 40 columns, 410–419 make 41.
 function boxWidth(count: number): number {
@@ -57,8 +80,10 @@ type Props = {
   lineSpacing: number;
   /** Colour of both the dots and the text. */
   color: string;
-  /** Which Geist Pixel typeface: the shape every dot is drawn as, and the font of the text that replaces them. */
+  /** Which Geist Pixel typeface the dots land as, and the font of the text that replaces them. Change it and every pixel morphs. */
   variant: Variant;
+  /** How long the pixels take to morph when the typeface changes, in ms. */
+  morphMs: number;
   /** ms from page load until this word's dots start to move. */
   delay: number;
   /** Where in the word the dots start filling in from. */
@@ -72,10 +97,9 @@ type Props = {
   trailingSpace: boolean;
 };
 
-export default function Word({ word, fontSize, letterSpacing, lineSpacing, color, variant, delay, wave, pairing, speed, letterDelays, trailingSpace }: Props) {
+export default function Word({ word, fontSize, letterSpacing, lineSpacing, color, variant, morphMs, delay, wave, pairing, speed, letterDelays, trailingSpace }: Props) {
   const dot = fontSize * PIXEL_EM;
   const family = fontFamily(variant);
-  const pixel = drawPixel(variant);
   const { cols, rows, baseline, inkLeft, cells, glyphs } = word;
   const boxCols = boxWidth(cells.length / 2);
   const wordCols = cols + (Array.from(word.text).length - 1) * letterSpacing;
@@ -87,8 +111,9 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
 
   // The animation runs off these so that dragging a control re-sizes, re-spaces
   // and re-colours it live instead of restarting it.
-  const live = useRef({ dot, wordCols, letterSpacing, color, rows, pixel, variant });
-  // Each dot's [x, y, atRest] for the frame being drawn, reused from frame to frame.
+  const live = useRef({ dot, wordCols, letterSpacing, color, rows });
+  const faceRef = useRef<Face | null>(null);
+  // Each dot's [x, y, landed] for the frame being drawn, reused from frame to frame.
   const scratch = useRef(new Float32Array(0));
   // 0 while the dots sit where they started, 1 once they have settled.
   const progressRef = useRef(0);
@@ -97,6 +122,7 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
   // Read when the swarm starts, so a resize or a new anchor never restarts one.
   const waveRef = useRef(wave);
   const speedRef = useRef(speed);
+  const morphRef = useRef(morphMs);
   const lettersRef = useRef(letterDelays);
   const redrawRef = useRef<() => void>(() => {});
 
@@ -114,6 +140,9 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
   } | null>(null);
   const timers = useRef({ begin: 0, frame: 0, plan: 0 });
   const beginAt = useRef<number | null>(null);
+  // Whether the brick is waiting, the dots are in the air, or they have landed; when they set off
+  // (rAF's clock); and a number that goes up with every new start, so an old one cannot finish it.
+  const clock = useRef<{ stage: 'box' | 'swarm' | 'rest'; startedAt: number; run: number }>({ stage: 'box', startedAt: 0, run: 0 });
   // The slot a word takes in the line grows from where it was to its full width
   // as the dots settle, so the boxes are spaced by their own widths at first.
   const slotFrom = useRef(boxCols);
@@ -138,8 +167,9 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     const dots = dotsRef.current;
-    if (!canvas || !ctx || !dots) return;
-    const { dot: d, wordCols: wc, letterSpacing: ls, color: fill, rows: r, pixel: draw } = live.current;
+    const face = faceRef.current;
+    if (!canvas || !ctx || !dots || !face) return;
+    const { dot: d, wordCols: wc, letterSpacing: ls, color: fill, rows: r } = live.current;
     const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 2), 3);
     const w = wc * d;
     const h = r * d;
@@ -151,33 +181,108 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
     }
     progressRef.current = ease(Math.min(1, elapsed / durationRef.current));
     applySlot();
-    // Where every dot is now, and whether it is at rest: [x, y, atRest] in cells.
+    // Where every dot is now, and how far it has turned into the typeface's pixel: [x, y, landed].
     const { n, ox, oy, tx, ty, tg, dl } = dots;
     if (scratch.current.length < n * 3) scratch.current = new Float32Array(n * 3);
     const at = scratch.current;
     for (let i = 0; i < n; i++) {
-      const e = ease(Math.min(1, Math.max(0, (elapsed - dl[i]) / flightRef.current)));
+      const u = Math.min(1, Math.max(0, (elapsed - dl[i]) / flightRef.current));
+      const e = ease(u);
       at[i * 3] = ox[i] + (tx[i] + tg[i] * ls - ox[i]) * e;
       at[i * 3 + 1] = oy[i] + (ty[i] - oy[i]) * e;
-      // A dot in flight is a plain square: in motion its shape cannot be seen,
-      // and a square costs about half as much to fill. Dots at rest (in the
-      // brick or in their letter) keep the variant's own pixel.
-      at[i * 3 + 2] = e > 0 && e < 1 ? 0 : 1;
+      at[i * 3 + 2] = landing(u);
     }
-    // On the GPU when it can: one draw call for the whole word.
-    if (glDots(ctx, bw, bh, { n, dots: at, box: pixelBox(live.current.variant), cell: d * (bw / w), color: fill })) return;
+    // On the GPU when it can: one draw call for the whole word. Once it has landed, nothing is round any more.
+    const from = clock.current.stage === 'rest' ? face.now : SHAPES[FLYING];
+    if (glDots(ctx, bw, bh, { n, dots: at, from, to: face.now, cell: d * (bw / w), color: fill })) return;
     ctx.setTransform(bw / w, 0, 0, bh / h, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = fill;
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      const x = at[i * 3];
-      const y = at[i * 3 + 1];
-      if (at[i * 3 + 2] === 0) ctx.rect(x * d, y * d, d, d);
-      else draw(ctx, x, y, d);
-    }
-    ctx.fill();
+    paintDots(ctx, n, at, from, face.now, d);
   }
+
+  // Moves the morph on to `now`.
+  function stepFace(now: number) {
+    const face = faceRef.current;
+    if (!face || face.settled) return;
+    const dt = Math.min(1000, Math.max(0, now - face.last));
+    face.last = now;
+    springStep(face.now, face.velocity, face.to, MORPH_SETTLE / Math.max(1, morphRef.current), dt);
+    if (atRest(face.now, face.velocity, face.to)) settleFace(face);
+  }
+
+  function settleFace(face: Face) {
+    face.now.set(face.to);
+    face.velocity.fill(0);
+    face.settled = true;
+  }
+
+  // One frame of whatever is moving: the dots on their way, their shapes, or both.
+  function frame(now: number) {
+    const c = clock.current;
+    if (c.stage === 'swarm') {
+      if (c.startedAt === 0) c.startedAt = now;
+      timeRef.current = Math.min(durationRef.current, (now - c.startedAt) * speedRef.current);
+    }
+    stepFace(now);
+    render(timeRef.current);
+    if (c.stage === 'swarm' && timeRef.current >= durationRef.current) c.stage = 'rest';
+    if (c.stage === 'swarm' || !faceRef.current?.settled) {
+      timers.current.frame = requestAnimationFrame(frame);
+      return;
+    }
+    timers.current.frame = 0;
+    showLetters();
+  }
+
+  // The settled dots and the text are the same shape, so the text simply takes
+  // their place, as soon as its font is in. The dots stay drawn until that change
+  // is on the page (see the effect on phase below): clearing them here would
+  // leave a frame with neither, a visible blink. If the font never comes, they stay.
+  function showLetters() {
+    const { run } = clock.current;
+    document.fonts.load(`16px "${fontFamily(faceRef.current!.variant)}"`).then(
+      () => {
+        if (clock.current.run !== run) return;
+        redrawRef.current = () => {};
+        setPhase('done');
+      },
+      () => {},
+    );
+  }
+
+  // A new typeface. In the brick nothing shows yet, so it is simply the one the
+  // dots will land as; in the air they land as it; and once they have landed,
+  // the dots stand in for the text again and every pixel morphs where it is.
+  // Before the effect below, which draws with it.
+  useLayoutEffect(() => {
+    morphRef.current = morphMs;
+    const face = faceRef.current;
+    if (!face) {
+      const shape = shapeFor(variant, FLYING);
+      faceRef.current = { variant, now: shape.slice(), velocity: new Float32Array(32), to: shape, last: 0, settled: true };
+      return;
+    }
+    if (face.variant === variant) return;
+    if (face.settled) face.now.set(shapeFor(face.variant, variant));
+    face.to = shapeFor(variant, face.variant);
+    face.variant = variant;
+    const c = clock.current;
+    if (c.stage === 'box' || morphMs <= 0 || reducedMotion()) settleFace(face);
+    else if (face.settled) {
+      face.settled = false;
+      face.last = performance.now();
+    }
+    if (c.stage !== 'rest') return;
+    c.run++;
+    redrawRef.current = () => render(timeRef.current);
+    render(timeRef.current);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPhase('morph');
+    if (face.settled) showLetters();
+    else if (!timers.current.frame) timers.current.frame = requestAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variant, morphMs]);
 
   // Runs whenever the word's letters change, including the first time. The
   // whole word starts over as a box and swarms into its new letters; other
@@ -188,6 +293,11 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
     window.clearTimeout(t.begin);
     window.clearTimeout(t.plan);
     cancelAnimationFrame(t.frame);
+    t.frame = 0;
+    const c = clock.current;
+    c.run++;
+    c.stage = 'box';
+    c.startedAt = 0;
 
     const n = cells.length / 2;
     const ox = new Float32Array(n);
@@ -238,7 +348,7 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
 
     const dl = new Float32Array(n);
     dotsRef.current = { n, ox, oy, tx, ty, tg, dl };
-    live.current = { dot, wordCols, letterSpacing, color, rows, pixel, variant };
+    live.current = { dot, wordCols, letterSpacing, color, rows };
     // An edited word's slot eases from the width it had to its new width.
     slotFrom.current = hadWord ? slotNow.current : boxCols;
     durationRef.current = FLIGHT_MS;
@@ -376,26 +486,10 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
       durationRef.current = TRACE_MS + TRACE_FLIGHT_MS;
     }
 
-    let startedAt: number | null = null;
-    function step(now: number) {
-      if (startedAt === null) startedAt = now;
-      timeRef.current = Math.min(durationRef.current, (now - startedAt) * speedRef.current);
-      render(timeRef.current);
-      if (timeRef.current < durationRef.current) {
-        t.frame = requestAnimationFrame(step);
-        return;
-      }
-      // The settled dots and the text are the same shape, so the text simply
-      // takes their place. The dots stay drawn until that change is on the
-      // page (see the effect on phase below): clearing them here would leave a
-      // frame with neither, a visible blink.
-      redrawRef.current = () => {};
-      setPhase('done');
-    }
-
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
+    if (reducedMotion()) {
       progressRef.current = 1;
+      timeRef.current = durationRef.current;
+      c.stage = 'rest';
       applySlot();
       redrawRef.current = () => {};
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -409,8 +503,9 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
     render(0);
     t.begin = window.setTimeout(() => {
       timeDots();
+      c.stage = 'swarm';
       setPhase('swarm');
-      t.frame = requestAnimationFrame(step);
+      t.frame = requestAnimationFrame(frame);
     }, wait);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [word, pairing]);
@@ -423,10 +518,13 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
 
   useEffect(() => {
     const t = timers.current;
+    const c = clock.current;
     return () => {
+      c.run++;
       window.clearTimeout(t.begin);
-        window.clearTimeout(t.plan);
+      window.clearTimeout(t.plan);
       cancelAnimationFrame(t.frame);
+      t.frame = 0;
     };
   }, []);
 
@@ -434,7 +532,7 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
   // inside the line box is not a fixed fraction of the font size. Ask the layout
   // where it actually is and put that on the word's baseline row.
   useLayoutEffect(() => {
-    live.current = { dot, wordCols, letterSpacing, color, rows, pixel, variant };
+    live.current = { dot, wordCols, letterSpacing, color, rows };
     applySlot();
     redrawRef.current();
 
@@ -455,7 +553,7 @@ export default function Word({ word, fontSize, letterSpacing, lineSpacing, color
     return () => {
       alive = false;
     };
-  }, [dot, wordCols, letterSpacing, color, rows, pixel, variant, baseline, fontSize, boxCols, family]);
+  }, [dot, wordCols, letterSpacing, color, rows, baseline, fontSize, boxCols, family]);
 
   // Hiding the dots and showing the text land in the same commit; only then
   // is the canvas released, before the browser paints.

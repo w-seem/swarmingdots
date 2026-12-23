@@ -5,11 +5,13 @@ type Props = {
   value: Variant;
   onChange: (variant: Variant) => void;
   labelledBy: string;
+  /** Whether the page lets 1–5 pick a face too. */
+  shortcuts?: boolean;
 };
 
 // One radio per Geist Pixel typeface, each a sample set in that face, side by
 // side like a segmented control. Arrow keys move between them.
-export default function VariantPicker({ value, onChange, labelledBy }: Props) {
+export default function VariantPicker({ value, onChange, labelledBy, shortcuts = false }: Props) {
   const options = useRef<(HTMLButtonElement | null)[]>([]);
   const at = VARIANTS.indexOf(value);
 
@@ -50,6 +52,7 @@ export default function VariantPicker({ value, onChange, labelledBy }: Props) {
           role="radio"
           className="variant"
           aria-checked={v === value}
+          aria-keyshortcuts={shortcuts ? String(i + 1) : undefined}
           tabIndex={v === value ? 0 : -1}
           onClick={() => onChange(v)}
           onKeyDown={keys}

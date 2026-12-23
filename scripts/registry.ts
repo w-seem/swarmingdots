@@ -16,10 +16,26 @@ const NAME = 'dot-swarm-text';
 const SITE = 'https://dots.wseem.com';
 
 // Dependency order: each module only uses what comes before it.
-const MODULES = ['anchors.ts', 'variants.ts', 'words.ts', 'ease.ts', 'rasterize.ts', 'wave.ts', 'trace.ts', 'gl.ts', 'Word.tsx', 'DotSwarmText.tsx'];
+// The shapes, their morphs and the spring are the ones in src/morph.
+const MODULES = [
+  'anchors.ts',
+  '../morph/variants.ts',
+  'variants.ts',
+  'words.ts',
+  'ease.ts',
+  '../morph/spring.ts',
+  'rasterize.ts',
+  'wave.ts',
+  'trace.ts',
+  '../morph/paint.ts',
+  'paint2d.ts',
+  'gl.ts',
+  'Word.tsx',
+  'DotSwarmText.tsx',
+];
 const MAIN = 'DotSwarmText.tsx';
 // Exports from the helper modules that the installed file should still offer.
-const PUBLIC = new Set(['Anchor', 'Variant', 'Pairing', 'SwarmBy']);
+const PUBLIC = new Set(['Anchor', 'VARIANTS', 'Variant', 'Pairing', 'SwarmBy']);
 
 const HEADER = `/**
  * DotSwarmText: text in Geist Pixel that arrives as a swarm of dots.
@@ -28,8 +44,10 @@ const HEADER = `/**
  *   <DotSwarmText text="hello world" fontSize={40} variant="grid" anchor="top-left" swarmBy="word" />
  *
  * Each word starts as a block of its own dots, the dots cross to their places in
- * the letters, and the real, selectable text takes their place. Remount it
- * (change its key) to play it again. Needs React 18 or later; nothing else.
+ * the letters, turning into the typeface's pixels as they land, and the real,
+ * selectable text takes their place. Change \`variant\` (square, triangle, circle,
+ * grid or line) and every pixel morphs. Remount it (change its key) to play the
+ * swarm again. Needs React 18 or later; nothing else.
  *
  * Code: MIT License. Font: Geist Pixel by Vercel, SIL Open Font License 1.1,
  * loaded from jsDelivr unless the page already has an @font-face for the chosen
@@ -51,7 +69,7 @@ for (const file of MODULES) {
     return '';
   });
   // Everything else it imports is one of the modules joined here.
-  src = src.replace(/^import [^;]+ from '\.\/[^']+';\n/gm, '');
+  src = src.replace(/^(import|export) [^;]+ from '\.\.?\/[^']+';\n/gm, '');
 
   if (file !== MAIN) {
     src = src.replace(/^export default function /gm, 'function ');
@@ -60,12 +78,13 @@ for (const file of MODULES) {
     );
   }
 
-  parts.push(`// ── ${file} ${'─'.repeat(Math.max(4, 72 - file.length))}\n\n${src.trim()}\n`);
+  const title = file.replace('../', '');
+  parts.push(`// ── ${title} ${'─'.repeat(Math.max(4, 72 - title.length))}\n\n${src.trim()}\n`);
 }
 
-// Only the editor's typeface picker uses this label; in the copy-in file it would be an unused local.
-const unused = /^const variantLabel = .*\n/m;
-for (let i = 0; i < parts.length; i++) parts[i] = parts[i].replace(unused, '');
+// Only the site uses these (the typeface picker's labels, /morph's first appearance); in the copy-in file they would be unused locals.
+const unused = [/^const variantLabel = .*\n/m, /^\/\*\* Every point at the middle of the cell[^\n]*\nconst NOTHING[^\n]*\n+/m];
+for (let i = 0; i < parts.length; i++) for (const line of unused) parts[i] = parts[i].replace(line, '');
 
 const leftover = parts.join('\n').match(/^import .*$/gm);
 if (leftover) throw new Error(`unresolved imports in the bundle:\n${leftover.join('\n')}`);
@@ -82,7 +101,7 @@ const item = {
   type: 'registry:component',
   title: 'Dot Swarm Text',
   description:
-    'Text in Geist Pixel (Circle, Grid, Line or Square) that arrives as a swarm of dots, filling in from a chosen point, optionally letter by letter, word by word, line by line or paragraph by paragraph.',
+    'Text in Geist Pixel that arrives as a swarm of dots and morphs between its five faces (Square, Triangle, Circle, Grid and Line), filling in from a chosen point, optionally letter by letter, word by word, line by line or paragraph by paragraph.',
   dependencies: [],
   files: [{ path: `registry/default/${NAME}.tsx`, type: 'registry:component', content: tsx }],
 };
@@ -96,7 +115,7 @@ writeFileSync(join(OUT, `${NAME}.json`), `${JSON.stringify(item, null, 2)}\n`);
 const fence = '`'.repeat(3);
 const md = `# DotSwarmText
 
-Text in Geist Pixel that arrives as a swarm of dots. One React component in one file, from ${SITE}.
+Text in Geist Pixel that arrives as a swarm of dots and morphs between its five faces. One React component in one file, from ${SITE}.
 
 ## Instructions for an AI assistant
 
@@ -116,7 +135,8 @@ Text in Geist Pixel that arrives as a swarm of dots. One React component in one 
 | \`text\`          |             | the text; newlines start a new line                                  |
 | \`fontSize\`      | \`26\`        | px; one dot is 0.038 of it                                           |
 | \`color\`         | inherited   | dot and text colour: a hex value, or any CSS colour including var(--x) |
-| \`variant\`       | \`'circle'\`  | Geist Pixel face: circle, grid, line or square                       |
+| \`variant\`       | \`'square'\`  | Geist Pixel face: square, triangle, circle, grid or line. Change it and every pixel morphs into the new one |
+| \`morphMs\`       | \`800\`       | how long that morph takes, in ms; 0 switches at once                 |
 | \`letterSpacing\` | \`0\`         | extra space after each letter, in dots                               |
 | \`lineSpacing\`   | \`6\`         | gap between lines, in dots                                           |
 | \`anchor\`        | \`'center'\`  | where each word fills in from (top-left, top, top-right, left, center, ...) |
@@ -132,7 +152,7 @@ Text in Geist Pixel that arrives as a swarm of dots. One React component in one 
 
 Example: \`<DotSwarmText text="hello world" fontSize={40} variant="grid" anchor="top-left" swarmBy="word" />\`
 
-Change its \`key\` to play it again. If the font cannot load, the text shows plainly instead of swarming.
+Change its \`key\` to play the swarm again; change \`variant\` to morph the text where it is. If the font cannot load, the text shows plainly instead of swarming.
 The code is MIT licensed; the font is Geist Pixel by Vercel, SIL Open Font License 1.1.
 
 ## dot-swarm-text.tsx
