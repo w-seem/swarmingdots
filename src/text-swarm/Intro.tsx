@@ -23,12 +23,12 @@ const isPhone = () => window.matchMedia(PHONE).matches;
 
 /**
  * What Swarming Dots is and who made it. The intro swarms in each time the
- * page opens; the bar at the bottom changes its typeface (which swarms it
- * again) and its colours (which apply at once).
+ * page opens; the bar at the bottom changes its typeface (every pixel morphs
+ * into it) and its colours (which apply at once).
  */
 export default function Intro() {
   const fontSize = useSyncExternalStore(subscribe, isPhone) ? 16 : 20;
-  const [variant, setVariant] = useState<Variant>('circle');
+  const [variant, setVariant] = useState<Variant>('square');
   const [background, setBackground] = useState('#ffffff');
   const [color, setColor] = useState('#111111');
 

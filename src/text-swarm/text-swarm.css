@@ -12,6 +12,12 @@
 }
 
 @font-face {
+  font-family: 'Geist Pixel Triangle';
+  src: url('/fonts/GeistPixel-Triangle.woff2') format('woff2');
+  font-display: block;
+}
+
+@font-face {
   font-family: 'Geist Pixel Square';
   src: url('/fonts/GeistPixel-Square.woff2') format('woff2');
   font-display: block;
@@ -228,10 +234,10 @@
   color: inherit;
 }
 
-/* ── Typeface: four samples in one segmented row ── */
+/* ── Typeface: five samples in one segmented row ── */
 :where(.text-swarm, .intro) .variants {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
   gap: 2px;
   padding: 2px;
   border: 1px solid #d4d4d4;

@@ -21,6 +21,8 @@ function ctx(): CanvasRenderingContext2D {
   return scratch;
 }
 
+// Every face has the same dots in the same places, so a letter read from one is right for all, and
+// a word is the same object whatever its face: changing the typeface never restarts its swarm.
 const cache = new Map<string, { data: WordData | null; skipped: string[] }>();
 const glyphCache = new Map<string, Glyph>();
 
@@ -35,12 +37,15 @@ const SAMPLE_Y = (CELL * 3) / 4;
  * Reads a letter's dots out of the font itself: the letter is drawn on a canvas
  * at a size where one lattice step is CELL px, and a cell is a dot if it is
  * inked at SAMPLE_Y. A letter the font cannot draw comes back as null. Each
- * letter is read once per variant, so a long word costs one canvas read per
- * distinct letter, not one per letter on every keystroke.
+ * letter is read once, so a long word costs one canvas read per distinct
+ * letter, not one per letter on every keystroke.
  */
 function rasterizeGlyph(ch: string, variant: Variant): Glyph {
-  const key = `${variant}:${ch}`;
-  if (glyphCache.has(key)) return glyphCache.get(key)!;
+  // A letter found is kept for every face. One not found is only ruled out for this
+  // face, in case its font had not really loaded.
+  const missing = `${variant}:${ch}`;
+  const known = glyphCache.get(ch) ?? glyphCache.get(missing);
+  if (known !== undefined) return known;
 
   const g = ctx();
   g.font = `${CELL / PIXEL_EM}px "${fontFamily(variant)}"`;
@@ -73,14 +78,13 @@ function rasterizeGlyph(ch: string, variant: Variant): Glyph {
     }
   }
   const glyph = cells.length > 0 && inCells >= ink * 0.98 ? { cells, advance } : null;
-  glyphCache.set(key, glyph);
+  glyphCache.set(glyph ? ch : missing, glyph);
   return glyph;
 }
 
 /** A word's dots, built from its letters'. Letters the font cannot draw are skipped. */
 function rasterizeWord(word: string, variant: Variant): { data: WordData | null; skipped: string[] } {
-  const key = `${variant}:${word}`;
-  const hit = cache.get(key);
+  const hit = cache.get(word);
   if (hit) return hit;
 
   const found: number[] = [];
@@ -104,6 +108,9 @@ function rasterizeWord(word: string, variant: Variant): { data: WordData | null;
     keptCount++;
     origin += glyph.advance;
   }
+
+  // What is left of a word with letters missing is a word of its own, and is looked up as one.
+  if (skipped.length) return { data: kept ? rasterizeWord(kept, variant).data : null, skipped };
 
   let result: { data: WordData | null; skipped: string[] } = { data: null, skipped };
   if (found.length) {
@@ -131,7 +138,7 @@ function rasterizeWord(word: string, variant: Variant): { data: WordData | null;
       skipped,
     };
   }
-  cache.set(key, result);
+  cache.set(word, result);
   return result;
 }
 

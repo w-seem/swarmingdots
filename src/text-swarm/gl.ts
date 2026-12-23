@@ -1,60 +1,109 @@
-// Draws a word's dots with WebGL: one instanced draw call however many dots,
-// with the round dots' edges antialiased in the shader. Every word shares one
-// hidden WebGL canvas (browsers allow only a few contexts per page); each
-// word's dots are drawn there and copied straight into the word's own canvas,
-// so the layout and the real text are untouched. Without WebGL, or once its
-// context is lost, glDots returns false and the caller draws with Canvas 2D.
+import { isStraight, type Shape } from '../morph/variants';
 
-// Per dot: x, y (cells) and 1 if it is at rest (the variant's own pixel) or 0
-// if it is in flight (a plain square: in motion its shape cannot be seen).
+// Draws a word's dots with WebGL: one instanced draw call however many dots,
+// each one anywhere between two shapes, so it can be round in flight and turn
+// into the typeface's own pixel as it lands. Every word shares one hidden WebGL
+// canvas (browsers allow only a few contexts per page); each word's dots are
+// drawn there and copied straight into the word's own canvas, so the layout and
+// the real text are untouched. Without WebGL, or once its context is lost,
+// glDots returns false and the caller draws with Canvas 2D.
+
+// `from` and `to` are the same point of the two shapes. Per dot: x, y (cells),
+// and how far it has turned from the first shape into the second, 0 to 1.
 const VERTEX = `#version 300 es
-in vec2 corner;
+in vec2 from;
+in vec2 to;
 in vec3 dot;
-uniform vec4 box;
-uniform float radius;
 uniform float cell;
 uniform vec2 size;
-out vec2 local;
-out vec2 extent;
-out float round_;
 void main() {
-  vec4 b = dot.z > 0.5 ? box : vec4(0.0, 0.0, 1.0, 1.0);
-  round_ = dot.z > 0.5 ? radius : 0.0;
-  extent = b.zw * cell;
-  local = corner * extent;
-  vec2 p = (dot.xy + b.xy + corner * b.zw) * cell;
+  vec2 p = (dot.xy + mix(from, to, dot.z)) * cell;
   gl_Position = vec4(p / size * 2.0 - 1.0, 0.0, 1.0);
   gl_Position.y = -gl_Position.y;
 }`;
 
+// The edges are smoothed by multisampling, so dots that touch meet without a seam.
 const FRAGMENT = `#version 300 es
 precision highp float;
-in vec2 local;
-in vec2 extent;
-in float round_;
 uniform vec4 color;
-uniform float cell;
-uniform float opaque;
 out vec4 outColor;
 void main() {
-  float a = 1.0;
-  if (round_ > 0.0) {
-    // Signed distance to the rounded rectangle, antialiased over one device pixel.
-    float r = round_ * cell;
-    vec2 q = abs(local - extent * 0.5) - (extent * 0.5 - r);
-    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-    a = clamp(0.5 - dist / max(fwidth(dist), 1e-4), 0.0, 1.0);
-  }
-  outColor = opaque > 0.5 ? vec4(color.rgb, a) : vec4(color.rgb * color.a * a, color.a * a);
+  outColor = vec4(color.rgb * color.a, color.a);
 }`;
+
+// How finely a dot is cut, by its size on screen in device pixels. A shape's outline is eight
+// quadratic sides, each drawn as this many straight pieces. 0 is for dots too small to tell a
+// circle from a square: four corners holding the same area, two triangles a dot, so a long text
+// is as light on a phone as it can be.
+const piecesFor = (cell: number) => (cell < 3.5 ? 0 : cell < 8 ? 2 : cell < 14 ? 3 : 6);
+
+// A shape's outline as [x, y] points. The even points are the middles of its sides, the odd ones its corners.
+function points(s: Shape, pieces: number): Float32Array {
+  const out = new Float32Array(16 * Math.max(1, pieces));
+  for (let k = 0; k < 8; k++) {
+    const i = k * 4;
+    const next = (i + 4) % 32;
+    for (let j = 0; j < Math.max(1, pieces); j++) {
+      const t = j / Math.max(1, pieces);
+      const a = (1 - t) * (1 - t);
+      const b = 2 * (1 - t) * t;
+      const c = t * t;
+      const p = (k * Math.max(1, pieces) + j) * 2;
+      out[p] = a * s[i] + b * s[i + 2] + c * s[next];
+      out[p + 1] = a * s[i + 1] + b * s[i + 3] + c * s[next + 1];
+    }
+  }
+  return out;
+}
+
+function area(xy: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < xy.length; i += 2) {
+    const n = (i + 2) % xy.length;
+    sum += xy[i] * xy[n + 1] - xy[n] * xy[i + 1];
+  }
+  return Math.abs(sum) / 2;
+}
+
+/** The four corners of a shape, spread about their middle to hold the area the whole shape does. A rectangle's are its own. */
+export function corners(s: Shape): Float32Array {
+  const out = new Float32Array(8);
+  for (let c = 0; c < 4; c++) out.set([s[(c * 2 + 1) * 4], s[(c * 2 + 1) * 4 + 1]], c * 2);
+  const x = (out[0] + out[2] + out[4] + out[6]) / 4;
+  const y = (out[1] + out[3] + out[5] + out[7]) / 4;
+  const own = area(out);
+  const scale = own > 0 ? Math.sqrt(area(points(s, 4)) / own) : 1;
+  for (let i = 0; i < 8; i += 2) {
+    out[i] = x + (out[i] - x) * scale;
+    out[i + 1] = y + (out[i + 1] - y) * scale;
+  }
+  return out;
+}
+
+// Both shapes' outlines, point by point: [from x, from y, to x, to y].
+function outline(from: Shape, to: Shape, pieces: number): Float32Array {
+  const a = pieces === 0 ? corners(from) : points(from, pieces);
+  const b = pieces === 0 ? corners(to) : points(to, pieces);
+  const out = new Float32Array(a.length * 2);
+  for (let i = 0; i < a.length; i += 2) out.set([a[i], a[i + 1], b[i], b[i + 1]], i * 2);
+  return out;
+}
+
+// The outline as triangles from its first point: every shape here, and every step between two, bulges outward all round.
+function triangles(pieces: number): Uint16Array {
+  const ring = pieces === 0 ? 4 : 8 * pieces;
+  return Uint16Array.from({ length: (ring - 2) * 3 }, (_, i) => (i % 3 === 0 ? 0 : Math.floor(i / 3) + (i % 3)));
+}
 
 type Renderer = {
   canvas: HTMLCanvasElement;
   gl: WebGL2RenderingContext;
-  uniforms: Record<'box' | 'radius' | 'cell' | 'size' | 'color' | 'opaque', WebGLUniformLocation | null>;
+  uniforms: Record<'cell' | 'size' | 'color', WebGLUniformLocation | null>;
+  shapes: WebGLBuffer;
   buffer: WebGLBuffer;
   capacity: number;
-  data: Float32Array;
+  /** What the index buffer is cut for now. */
+  pieces: number;
 };
 
 let renderer: Renderer | null | undefined;
@@ -79,12 +128,14 @@ function create(): Renderer | null {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
     gl.useProgram(program);
 
-    const quad = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-    const corner = gl.getAttribLocation(program, 'corner');
-    gl.enableVertexAttribArray(corner);
-    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    const shapes = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, shapes);
+    ['from', 'to'].forEach((name, i) => {
+      const at = gl.getAttribLocation(program, name);
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 16, i * 8);
+    });
 
     const buffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -99,10 +150,11 @@ function create(): Renderer | null {
     const r: Renderer = {
       canvas,
       gl,
-      uniforms: { box: uniform('box'), radius: uniform('radius'), cell: uniform('cell'), size: uniform('size'), color: uniform('color'), opaque: uniform('opaque') },
+      uniforms: { cell: uniform('cell'), size: uniform('size'), color: uniform('color') },
+      shapes,
       buffer,
       capacity: 0,
-      data: new Float32Array(0),
+      pieces: -1,
     };
     canvas.addEventListener('webglcontextlost', () => {
       renderer = null;
@@ -133,11 +185,11 @@ function rgba(color: string): [number, number, number, number] {
 }
 
 export type GlDots = {
-  /** How many dots, and their [x, y, atRest] in cells. */
+  /** How many dots, and for each its [x, y] in cells and how far it has turned from `from` into `to`, 0 to 1. */
   n: number;
   dots: Float32Array;
-  /** The variant's pixel: [left, top, width, height, radius] in fractions of a cell. */
-  box: readonly [number, number, number, number, number];
+  from: Shape;
+  to: Shape;
   /** One cell in device pixels. */
   cell: number;
   color: string;
@@ -148,7 +200,7 @@ export type GlDots = {
  * bw x bh device pixels. Returns false if WebGL is not available, so the
  * caller can draw them another way.
  */
-export function glDots(target: CanvasRenderingContext2D, bw: number, bh: number, { n, dots, box, cell, color }: GlDots): boolean {
+export function glDots(target: CanvasRenderingContext2D, bw: number, bh: number, { n, dots, from, to, cell, color }: GlDots): boolean {
   if (renderer === undefined) renderer = create();
   const r = renderer;
   if (!r || r.gl.isContextLost()) return false;
@@ -166,6 +218,15 @@ export function glDots(target: CanvasRenderingContext2D, bw: number, bh: number,
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
 
+  // Straight sides need no cutting, whatever the size.
+  const pieces = Math.min(piecesFor(cell), isStraight(from) && isStraight(to) ? 1 : 6);
+  if (r.pieces !== pieces) {
+    r.pieces = pieces;
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles(pieces), gl.STATIC_DRAW);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, r.shapes);
+  gl.bufferData(gl.ARRAY_BUFFER, outline(from, to, pieces), gl.DYNAMIC_DRAW);
+
   gl.bindBuffer(gl.ARRAY_BUFFER, r.buffer);
   if (r.capacity < n) {
     r.capacity = Math.max(n, r.capacity * 2, 256);
@@ -173,25 +234,10 @@ export function glDots(target: CanvasRenderingContext2D, bw: number, bh: number,
   }
   gl.bufferSubData(gl.ARRAY_BUFFER, 0, dots, 0, n * 3);
 
-  gl.uniform4f(u.box, box[0], box[1], box[2], box[3]);
-  gl.uniform1f(u.radius, box[4]);
   gl.uniform1f(u.cell, cell);
   gl.uniform2f(u.size, bw, bh);
-  const c = rgba(color);
-  gl.uniform4f(u.color, ...c);
-  // An opaque colour lets the multisampled edges decide coverage on their own
-  // (alpha to coverage): dots that touch then meet without a lighter seam,
-  // as they do in one Canvas 2D path. A see-through colour has to blend.
-  const opaque = c[3] >= 1;
-  if (opaque) {
-    gl.disable(gl.BLEND);
-    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-  } else {
-    gl.enable(gl.BLEND);
-    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-  }
-  gl.uniform1f(u.opaque, opaque ? 1 : 0);
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  gl.uniform4f(u.color, ...rgba(color));
+  gl.drawElementsInstanced(gl.TRIANGLES, pieces === 0 ? 6 : (8 * pieces - 2) * 3, gl.UNSIGNED_SHORT, 0, n);
 
   target.setTransform(1, 0, 0, 1, 0, 0);
   target.clearRect(0, 0, bw, bh);
